@@ -1317,7 +1317,8 @@ function openImport(){
       out.push({id:'imp'+hash(key)+(seen[key]>1?'-'+seen[key]:''),tipo:r.tipo==='entrada'?'entrada':'saida',amb:r.amb==='consultorio'?'consultorio':'pessoal',
         desc:String(r.desc).slice(0,80),valor:v*n,data:r.d,cat:String(r.cat||'Outros').slice(0,40),meio,parcelas:n,recorrente:false,fim:null,fat0,ini,
         por:me(),de:'a',pagou:'a',pago:{},criado:new Date().toISOString()});
-      const old=S.tx.get(out[out.length-1].id);if(old){const nw=out[out.length-1];nw.pago=old.pago||{};nw.de=old.de;nw.pagou=old.pagou;nw.por=old.por||nw.por;nw.amb=r.amb?nw.amb:old.amb;nw.criado=old.criado||nw.criado}
+      if(meio==='conta'&&n===1&&r.tipo!=='entrada'&&r.d<=isoToday())out[out.length-1].pago={[Number(r.d.slice(0,4))*12+Number(r.d.slice(5,7))-1]:true};
+      const old=S.tx.get(out[out.length-1].id);if(old){const nw=out[out.length-1];nw.pago=Object.assign({},nw.pago,old.pago||{});nw.de=old.de;nw.pagou=old.pagou;nw.por=old.por||nw.por;nw.amb=r.amb?nw.amb:old.amb;nw.criado=old.criado||nw.criado}
       soma+=v;
     }
     docs=out;btn.disabled=false;btn.textContent='Importar '+out.length+' lançamentos';
