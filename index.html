@@ -1313,7 +1313,7 @@ function openImport(){
         if(/^\d{4}-\d{2}$/.test(r.fat||'')){ini=Number(r.fat.slice(0,4))*12+Number(r.fat.slice(5,7))-1;fat0=ini-(k-1)}
       }
       if(!r.cartao&&/^\d{4}-\d{2}$/.test(r.fat||''))ini=Number(r.fat.slice(0,4))*12+Number(r.fat.slice(5,7))-1;
-      const fx=r.fixa===true&&n===1;const key=[r.d,r.desc,v,n,r.cartao||'',r.fat||''].join('|')+(fx?'|fixa':'');seen[key]=(seen[key]||0)+1;
+      const fx=r.fixa===true&&n===1;let key=[r.d,r.desc,v,n,r.cartao||'',r.fat||''].join('|');if(fx&&S.tx.has('imp'+hash(key+'|fixa')))key+='|fixa';seen[key]=(seen[key]||0)+1;
       out.push({id:'imp'+hash(key)+(seen[key]>1?'-'+seen[key]:''),tipo:r.tipo==='entrada'?'entrada':'saida',amb:r.amb==='consultorio'?'consultorio':'pessoal',
         desc:String(r.desc).slice(0,80),valor:v*n,data:r.d,cat:String(r.cat||'Outros').slice(0,40),meio,parcelas:n,recorrente:fx,fim:null,fat0,ini,
         por:me(),de:'a',pagou:'a',pago:{},criado:new Date().toISOString()});
@@ -1445,7 +1445,7 @@ function start(){
     if(u){
       if(entered)return;entered=true;
       S.db=fs;S.dbState='ok';
-      $('who').textContent='Conectado como '+(u.email||'');
+      $('who').textContent='Versão 7 · Conectado como '+(u.email||'');
       $('gate').hidden=true;$('app').hidden=false;$('bnav').hidden=false;
       subscribe(fs);render();
     }else if(entered)location.reload();

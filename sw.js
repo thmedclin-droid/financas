@@ -1,5 +1,5 @@
 // Guarda o app no aparelho para abrir sem internet. Com internet, sempre busca a versão mais nova.
-const C = 'financas-v1';
+const C = 'financas-v2';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim()));
@@ -16,7 +16,7 @@ self.addEventListener('fetch', e => {
     return;
   }
   e.respondWith(
-    fetch(r).then(x => { if (x.ok) { const y = x.clone(); caches.open(C).then(c => c.put(r, y)); } return x; })
+    fetch(r, { cache: 'no-cache' }).then(x => { if (x.ok) { const y = x.clone(); caches.open(C).then(c => c.put(r, y)); } return x; })
       .catch(() => caches.match(r, { ignoreSearch: true }).then(m => m || caches.match('./index.html')))
   );
 });
