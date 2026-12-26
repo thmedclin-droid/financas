@@ -199,6 +199,7 @@ button{cursor:pointer;background:none;border:0;padding:0}
 .f .fld{display:grid;gap:5px;min-width:0}
 .f .lab{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.04em}
 .f input[type=text],.f input[type=password],.f input[type=date],.f input[type=number],.f select{width:100%;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:11px 12px;font-size:16px}
+.f textarea{width:100%;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:13px/1.4 ui-monospace,Menlo,monospace;color:inherit;resize:vertical}
 .f .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .f .hint{font-size:12.5px;color:var(--muted);margin:0}
 .f .err{color:var(--crit);font-size:13.5px;margin:0;font-weight:500}
@@ -295,7 +296,7 @@ button{cursor:pointer;background:none;border:0;padding:0}
   </header>
   <p class="note" id="note" hidden></p>
   <main id="view"></main>
-  <footer class="foot"><span id="who"></span><button type="button" class="link" id="b-nomes">Editar nomes</button><button type="button" class="link" id="b-sair">Sair</button></footer>
+  <footer class="foot"><span id="who"></span><button type="button" class="link" id="b-imp">Importar lançamentos</button><button type="button" class="link" id="b-nomes">Editar nomes</button><button type="button" class="link" id="b-sair">Sair</button></footer>
 </div>
 
 <nav class="bnav" id="bnav" aria-label="Seções" hidden>
@@ -372,7 +373,7 @@ function billYM(base0,dia,card){
 function txBase(tx){
   const p=tx.data.split('-').map(Number);const base0=p[0]*12+p[1]-1;
   const isCard=tx.meio!=='conta';
-  return {base0,dia:p[2],isCard,base:isCard?billYM(base0,p[2],S.cards.get(tx.meio)):base0};
+  return {base0,dia:p[2],isCard,base:isCard?(typeof tx.fat0==='number'?tx.fat0:billYM(base0,p[2],S.cards.get(tx.meio))):base0};
 }
 function occ(tx,ym){
   const b=txBase(tx);const k=ym-b.base;
@@ -825,7 +826,7 @@ function openTx(id,draft){
     const meio=tipo==='saida'?fMeio.value:'conta',q=quem();
     const doc={id:id||newId(),tipo,amb,desc,valor,data,cat:tr?'Transferência':(fCat.value||'Outros'),meio,
       parcelas:modo==='parc'?n:1,recorrente:modo==='fixa',fim:tx&&modo==='fixa'&&tx.fim!=null?tx.fim:null,
-      por:radio('f-por')||me(),de:q?(radio('f-de')||'a'):'a',pagou:q&&meio==='conta'?(radio('f-pagou')||'a'):'a',
+      fat0:tx&&tx.fat0!=null&&tx.data===data&&tx.meio===meio?tx.fat0:null,por:radio('f-por')||me(),de:q?(radio('f-de')||'a'):'a',pagou:q&&meio==='conta'?(radio('f-pagou')||'a'):'a',
       pago:tx&&tx.pago?Object.assign({},tx.pago):{},criado:tx&&tx.criado?tx.criado:new Date().toISOString()};
     const btn=form.querySelector('[type=submit]');btn.disabled=true;
     const ok=await write('tx/'+doc.id,'set',doc);
@@ -1002,6 +1003,55 @@ function openPessoas(){
     h('div',{class:'acts'},h('button',{type:'button',class:'btn ghost',onclick:closeSheet},'Cancelar'),h('button',{type:'submit',class:'btn'},'Salvar')));
   showSheet(form,'Quem divide as despesas');
 }
+function hash(t){let x=5381;for(let i=0;i<t.length;i++)x=((x<<5)+x+t.charCodeAt(i))>>>0;return x.toString(36)}
+function openImport(){
+  S.form={kind:'imp',id:'x'};
+  const ta=h('textarea',{id:'i-txt',rows:'9',spellcheck:'false',placeholder:'Cole aqui o bloco de lançamentos'});
+  const err=h('p',{class:'err',role:'alert'}),prev=h('p',{class:'hint'});
+  const btn=h('button',{type:'submit',class:'btn',disabled:true},'Importar');
+  let docs=null;
+  function parse(){
+    docs=null;btn.disabled=true;btn.textContent='Importar';prev.textContent='';err.textContent='';
+    const t=ta.value;if(!t.trim())return;
+    let arr;
+    try{arr=JSON.parse(t.slice(t.indexOf('['),t.lastIndexOf(']')+1))}catch(e){err.textContent='Não consegui ler o bloco. Copie o bloco inteiro, do primeiro [ ao último ].';return}
+    if(!Array.isArray(arr)||!arr.length){err.textContent='O bloco não tem lançamentos.';return}
+    const out=[],seen={};let soma=0;
+    for(let i=0;i<arr.length;i++){
+      const r=arr[i]||{},v=Math.round(Number(r.v)*100),n=Math.max(1,Math.min(72,parseInt(r.n,10)||1)),k=Math.max(1,parseInt(r.k,10)||1);
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(r.d||'')||!(v>0)||!r.desc){err.textContent='O lançamento '+(i+1)+' está incompleto (data, descrição ou valor).';return}
+      let meio='conta',fat0=null;
+      if(r.cartao){
+        const alvo=String(r.cartao).trim().toLowerCase();
+        const c=[...S.cards.values()].find(c=>c.nome.trim().toLowerCase()===alvo);
+        if(!c){err.textContent='Cadastre antes o cartão "'+r.cartao+'" em Cartões, com esse nome exato, e cole o bloco de novo.';return}
+        meio=c.id;
+        if(/^\d{4}-\d{2}$/.test(r.fat||''))fat0=Number(r.fat.slice(0,4))*12+Number(r.fat.slice(5,7))-1-(k-1);
+      }
+      const key=[r.d,r.desc,v,n,r.cartao||'',r.fat||''].join('|');seen[key]=(seen[key]||0)+1;
+      out.push({id:'imp'+hash(key)+(seen[key]>1?'-'+seen[key]:''),tipo:r.tipo==='entrada'?'entrada':'saida',amb:r.amb==='consultorio'?'consultorio':'pessoal',
+        desc:String(r.desc).slice(0,80),valor:v*n,data:r.d,cat:String(r.cat||'Outros').slice(0,40),meio,parcelas:n,recorrente:false,fim:null,fat0,
+        por:me(),de:'a',pagou:'a',pago:{},criado:new Date().toISOString()});
+      soma+=v;
+    }
+    docs=out;btn.disabled=false;btn.textContent='Importar '+out.length+' lançamentos';
+    prev.textContent=out.length+' lançamentos lidos. Soma das parcelas deste bloco: '+money(soma)+'. Importar de novo o mesmo bloco não duplica.';
+  }
+  ta.addEventListener('input',parse);
+  const form=h('form',{class:'f',novalidate:true,onsubmit:async e=>{
+    e.preventDefault();if(!docs)return;
+    btn.disabled=true;let n=0;
+    for(const d of docs){btn.textContent='Salvando '+(n+1)+' de '+docs.length+'…';if(!(await write('tx/'+d.id,'set',d)))break;n++}
+    if(n===docs.length){closeSheet();toast(n+' lançamentos importados.')}
+    else{btn.disabled=false;btn.textContent='Tentar de novo';err.textContent=n+' de '+docs.length+' foram salvos. Toque em "Tentar de novo" para concluir.'}
+  }},
+    h('h2',null,'Importar lançamentos'),
+    h('p',{class:'hint'},'Cole o bloco preparado a partir da sua fatura ou extrato. Confira o resumo antes de importar.'),
+    h('label',{class:'fld'},h('span',{class:'lab'},'Bloco de lançamentos'),ta),
+    prev,err,
+    h('div',{class:'acts'},h('button',{type:'button',class:'btn ghost',onclick:closeSheet},'Cancelar'),btn));
+  showSheet(form,'Importar lançamentos');
+}
 function readDraft(){
   if(!S.form)return null;
   const g=id=>{const e=$(id);return e?e.value:''};
@@ -1031,7 +1081,7 @@ function cleanTx(id,d){
   if(!d||typeof d.data!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(d.data)||typeof d.valor!=='number'||!(d.valor>0))return null;
   const tipo=d.tipo==='entrada'?'entrada':d.tipo==='transf'?'transf':'saida';
   return{id,tipo,amb:d.amb==='consultorio'?'consultorio':'pessoal',desc:String(d.desc||'Sem descrição'),valor:Math.round(d.valor),
-    data:d.data,cat:String(d.cat||'Outros'),meio:tipo==='saida'&&typeof d.meio==='string'&&d.meio?d.meio:'conta',por:d.por==='a'||d.por==='b'?d.por:null,de:d.de==='b'||d.de==='div'?d.de:'a',pagou:d.pagou==='b'?'b':'a',parcelas:Math.max(1,Math.min(72,parseInt(d.parcelas,10)||1)),
+    data:d.data,cat:String(d.cat||'Outros'),meio:tipo==='saida'&&typeof d.meio==='string'&&d.meio?d.meio:'conta',fat0:typeof d.fat0==='number'?d.fat0:null,por:d.por==='a'||d.por==='b'?d.por:null,de:d.de==='b'||d.de==='div'?d.de:'a',pagou:d.pagou==='b'?'b':'a',parcelas:Math.max(1,Math.min(72,parseInt(d.parcelas,10)||1)),
     recorrente:!!d.recorrente,fim:typeof d.fim==='number'?d.fim:null,pago:d.pago&&typeof d.pago==='object'?d.pago:{},criado:d.criado||null};
 }
 function subscribe(db){
@@ -1077,6 +1127,7 @@ function start(){
   addEventListener('keydown',e=>{if(e.key==='Escape'&&S.form)closeSheet()});
   addEventListener('hashchange',route);
   $('b-nomes').addEventListener('click',()=>openPessoas());
+  $('b-imp').addEventListener('click',()=>openImport());
   route();
   const cfg=window.FIREBASE_CONFIG;
   if(typeof firebase==='undefined'){gate('Não foi possível carregar o aplicativo. Confira a conexão com a internet e recarregue a página.',false);return}
