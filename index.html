@@ -1262,13 +1262,16 @@ function openBackup(){
     const ops=[];
     for(const col of Object.keys(BK)){const m=data&&data[col];if(m&&typeof m==='object')for(const id of Object.keys(m))if(/^[\w.:@+~-]{1,120}$/.test(id)&&m[id]&&typeof m[id]==='object')ops.push([col+'/'+id,m[id]])}
     if(!ops.length){err.textContent='Este arquivo não é um backup válido.';return}
-    info.textContent=ops.length+' registros no arquivo'+(data.gerado?', gerado em '+String(data.gerado).slice(0,10).split('-').reverse().join('/'):'')+'. Restaurar grava por cima dos registros de mesmo código e não apaga os demais.';
+    const dels=Array.isArray(data.substituir)&&data.substituir.includes('tx')&&data.tx?[...S.tx.keys()].filter(id=>!(id in data.tx)):[];
+    info.textContent=ops.length+' registros no arquivo'+(data.gerado?', gerado em '+String(data.gerado).slice(0,10).split('-').reverse().join('/'):'')+'. Restaurar grava por cima dos registros de mesmo código'+(dels.length?' e APAGA '+dels.length+' lançamentos que não estão no arquivo.':data.substituir?'. Nenhum lançamento a apagar.':' e não apaga os demais.');
     let armed=false;
     const b=h('button',{type:'button',class:'btn danger',onclick:async()=>{
       if(!armed){armed=true;b.textContent='Confirmar restauração de '+ops.length+' registros';return}
       b.disabled=true;let n=0;
       for(const[path,doc]of ops){b.textContent='Restaurando '+(n+1)+' de '+ops.length+'…';if(!(await write(path,'set',doc)))break;n++}
-      if(n===ops.length){closeSheet();toast('Backup restaurado: '+n+' registros.')}
+      if(n===ops.length){let d=0;for(const id of dels){b.textContent='Apagando '+(d+1)+' de '+dels.length+'…';if(!(await write('tx/'+id,'delete')))break;d++}
+        if(d<dels.length){b.disabled=false;armed=false;b.textContent='Tentar de novo';err.textContent='Restaurado, mas só '+d+' de '+dels.length+' lançamentos antigos foram apagados.';return}}
+      if(n===ops.length){closeSheet();toast('Backup restaurado: '+n+' registros'+(dels.length?', '+dels.length+' apagados.':'.'))}
       else{b.disabled=false;armed=false;b.textContent='Tentar de novo';err.textContent=n+' de '+ops.length+' registros foram restaurados.'}
     }},'Restaurar este backup');
     slot.append(b);
@@ -1445,7 +1448,7 @@ function start(){
     if(u){
       if(entered)return;entered=true;
       S.db=fs;S.dbState='ok';
-      $('who').textContent='Versão 7 · Conectado como '+(u.email||'');
+      $('who').textContent='Versão 8 · Conectado como '+(u.email||'');
       $('gate').hidden=true;$('app').hidden=false;$('bnav').hidden=false;
       subscribe(fs);render();
     }else if(entered)location.reload();
