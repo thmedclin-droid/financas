@@ -131,6 +131,13 @@ button{cursor:pointer;background:none;border:0;padding:0}
 .row .txt{min-width:0;flex:1}
 .row .txt b{display:block;font-weight:500;overflow-wrap:anywhere}
 .row .txt small{display:block;color:var(--muted);font-size:12.5px;overflow-wrap:anywhere}
+.row .mainw{flex:1;min-width:0}
+.row .mainw .main{width:100%}
+.who{margin:5px 0 0 42px;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--muted)}
+.who::after{content:' ⇄';font-weight:400;opacity:.6}
+.who.w-a{border-color:var(--ok);color:var(--ok)}
+.who.w-b{border-color:var(--terra);color:var(--terra)}
+.who:disabled{opacity:.5}
 .row .val{white-space:nowrap;font-weight:600}
 .row .val.in{color:var(--ok)}
 .pill{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--sunk);color:var(--muted);white-space:nowrap}
@@ -565,7 +572,7 @@ function viewInicio(){
   const right=h('div',{class:'col'});
   if(S.amb==='consultorio'){const rc=resultadoCard(ym);if(rc)right.append(rc)}
   right.append(catCard(md),budgetCard(ym));
-  if(S.amb!=='consultorio'){const pc=pessoaCard(ym),ac=acertoCard(ym);if(pc)right.append(pc);if(ac)right.append(ac)}
+  if(S.amb!=='consultorio'){const pc=pessoaCard(ym);if(pc)right.append(pc)}
   if(S.amb==='todos'){
     const t=h('table',{class:'tbl num'},h('thead',null,h('tr',null,h('th',null,'Ambiente'),h('th',null,'Entradas'),h('th',null,'Saídas'),h('th',null,'Saldo'))));
     const tb=h('tbody');
@@ -691,15 +698,18 @@ function txRow(it,ym){
   else{sub=[tx.cat];if(S.amb==='todos')sub.push(AMB[tx.amb]||'')}
   if(it.tag)sub.push(it.tag==='fixa'?(tx.tipo==='saida'?'Fixa todo mês':'Todo mês'):'Parcela '+it.tag);
   if(it.isCard&&it.tag&&it.tag!=='fixa')sub.push('compra em '+tx.data.slice(8,10)+'/'+tx.data.slice(5,7));
-  if(tx.tipo==='saida'&&tx.amb==='pessoal'){
-    sub.push(tx.de==='div'?'dividida':'gasto de '+pname(tx.de));
-    if(!it.isCard&&tx.pagou==='b')sub.push('paga por '+pname('b'));
-  }
   if(tx.por)sub.push('lançado por '+pname(tx.por));
   const main=h('button',{type:'button',class:'main',title:'Editar lançamento',onclick:()=>openTx(tx.id)},
     h('span',{class:'day num'},pad(it.dia)),
     h('span',{class:'txt'},h('b',null,tx.desc),h('small',null,sub.filter(Boolean).join(' · '))));
-  const row=h('div',{class:'row'},main,h('span',{class:'val num'+(it.dir==='entrada'?' in':'')},money(it.valor)));
+  let left=main;
+  if(tx.tipo==='saida'&&tx.amb==='pessoal'){
+    const cur=tx.de==='b'||tx.de==='div'?tx.de:'a',nx={a:'b',b:'div',div:'a'}[cur],lab=k=>k==='div'?'Dividida':pname(k);
+    const who=h('button',{type:'button',class:'who w-'+cur,title:'Quem gastou. Toque para trocar para '+lab(nx)+'.','aria-label':'Quem gastou: '+lab(cur)+'. Toque para trocar para '+lab(nx)+'.',
+      onclick:async()=>{who.disabled=true;if(!(await write('tx/'+tx.id,'update',{de:nx})))who.disabled=false}},lab(cur));
+    left=h('div',{class:'mainw'},main,who);
+  }
+  const row=h('div',{class:'row'},left,h('span',{class:'val num'+(it.dir==='entrada'?' in':'')},money(it.valor)));
   const on=it.dir==='entrada'?'Recebida':it.dir==='neutro'?'Feita':'Paga';
   if(!it.isCard)row.append(chk({kind:'tx',id:tx.id,nome:tx.desc,paid:it.paid},ym,on,'Marcar como '+on.toLowerCase()));
   return row;
@@ -974,7 +984,7 @@ function openTx(id,draft){
     const q=tipo==='saida'&&amb==='pessoal';
     wDe.replaceChildren(h('span',{class:'lab'},'Quem gastou'),seg('f-de',[['a',pname('a')],['b',pname('b')],['div','Dividida']],curDe,sync));
     wPagou.replaceChildren(h('span',{class:'lab'},'Quem pagou'),seg('f-pagou',[['a',pname('a')],['b',pname('b')]],curPagou,sync));
-    wDe.hidden=!q;wPagou.hidden=!q||fMeio.value!=='conta';
+    wDe.hidden=!q;wPagou.hidden=true;
     upHint();
   }
   function upHint(){
@@ -1200,7 +1210,7 @@ function openPessoas(){
     if(await write('config/pessoas','set',{a,b}))closeSheet();
   }},
     h('h2',null,'Quem divide as despesas'),
-    h('p',{class:'hint'},'Os nomes aparecem nos lançamentos pessoais e no acerto do mês.'),
+    h('p',{class:'hint'},'Os nomes aparecem nos lançamentos pessoais e em "Quem gastou".'),
     h('label',{class:'fld'},h('span',{class:'lab'},'Primeira pessoa'),fA),
     h('label',{class:'fld'},h('span',{class:'lab'},'Segunda pessoa'),fB),
     err,
@@ -1448,7 +1458,7 @@ function start(){
     if(u){
       if(entered)return;entered=true;
       S.db=fs;S.dbState='ok';
-      $('who').textContent='Versão 8 · Conectado como '+(u.email||'');
+      $('who').textContent='Versão 9 · Conectado como '+(u.email||'');
       $('gate').hidden=true;$('app').hidden=false;$('bnav').hidden=false;
       subscribe(fs);render();
     }else if(entered)location.reload();
