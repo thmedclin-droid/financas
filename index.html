@@ -469,6 +469,7 @@ function dues(md,ym){
   for(const it of md.items){
     if(it.dir!=='saida')continue;
     if(it.isCard){byCard.set(it.tx.meio,(byCard.get(it.tx.meio)||0)+it.valor);continue}
+    if(!it.tag&&it.paid)continue; // gasto avulso já pago não é conta a pagar
     list.push({kind:'tx',id:it.tx.id,nome:it.tx.desc,sub:it.tx.cat+(it.tag?' · '+it.tag:''),valor:it.valor,dia:it.dia,paid:it.paid});
   }
   for(const[cid,v]of byCard){
@@ -1025,7 +1026,7 @@ function openTx(id,draft){
     const doc={id:id||newId(),tipo,amb,desc,valor,data,cat:tr?'Transferência':(fCat.value||'Outros'),meio,
       parcelas:modo==='parc'?n:1,recorrente:modo==='fixa',fim:tx&&modo==='fixa'&&tx.fim!=null?tx.fim:null,
       ajustes:tx&&modo==='fixa'&&tx.ajustes?tx.ajustes:[],fat0:tx&&tx.fat0!=null&&tx.data===data&&tx.meio===meio?tx.fat0:null,ini:tx&&tx.ini!=null&&tx.data===data&&tx.meio===meio?tx.ini:null,por:radio('f-por')||me(),de:q?(radio('f-de')||'a'):'a',pagou:q&&meio==='conta'?(radio('f-pagou')||'a'):'a',
-      pago:tx&&tx.pago?Object.assign({},tx.pago):{},criado:tx&&tx.criado?tx.criado:new Date().toISOString()};
+      pago:tx&&tx.pago?Object.assign({},tx.pago):(tipo==='saida'&&meio==='conta'&&modo==='avista'&&data<=isoToday()?{[Number(data.slice(0,4))*12+Number(data.slice(5,7))-1]:true}:{}),criado:tx&&tx.criado?tx.criado:new Date().toISOString()};
     const btn=form.querySelector('[type=submit]');btn.disabled=true;
     const ok=await write('tx/'+doc.id,'set',doc);
     btn.disabled=false;
@@ -1458,7 +1459,7 @@ function start(){
     if(u){
       if(entered)return;entered=true;
       S.db=fs;S.dbState='ok';
-      $('who').textContent='Versão 9 · Conectado como '+(u.email||'');
+      $('who').textContent='Versão 10 · Conectado como '+(u.email||'');
       $('gate').hidden=true;$('app').hidden=false;$('bnav').hidden=false;
       subscribe(fs);render();
     }else if(entered)location.reload();
